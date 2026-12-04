@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/main.tsx","./src/components/analyzerworkspace.tsx","./src/components/reelcorecanvas.tsx","./src/components/reelcoresvgfallback.tsx","./src/components/resultsdashboard.tsx","./src/components/socialwatermarkbg.tsx","./src/types/analysis.ts"],"version":"5.9.3"}

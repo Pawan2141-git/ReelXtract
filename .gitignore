@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+uploads/
+results/
+storage/
+datasets/
+reelxtract.db
+frontend/node_modules/
+frontend/dist/
