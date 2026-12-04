@@ -1,10 +1,11 @@
 import React, { Suspense, useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { ArrowDownRight, Moon, Sun } from 'lucide-react';
+import { ArrowDownRight, LogOut, Moon, Sun, User } from 'lucide-react';
 import ReelCoreSvgFallback from './components/ReelCoreSvgFallback';
 import type { ScrollStateRef } from './components/ReelCoreCanvas';
 import { AnalyzerWorkspace } from './components/AnalyzerWorkspace';
+import { LoginPage } from './components/LoginPage';
 import { SocialWatermarkBg } from './components/SocialWatermarkBg';
 
 const ReelCoreCanvas = React.lazy(() => import('./components/ReelCoreCanvas'));
@@ -30,6 +31,64 @@ export function App() {
   const [webglReady, setWebglReady] = useState<boolean>(false);
   const [reducedMotion, setReducedMotion] = useState<boolean>(false);
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
+  const [authUser, setAuthUser] = useState<{ id: number; name: string; email: string } | null>(null);
+  const [authChecked, setAuthChecked] = useState<boolean>(false);
+
+  useEffect(() => {
+    let active = true;
+    const token =
+      localStorage.getItem('reelxtract_token') || sessionStorage.getItem('reelxtract_token');
+    if (!token) {
+      if (window.location.pathname !== '/login') {
+        window.location.replace('/login');
+        return;
+      }
+      setAuthChecked(true);
+      return;
+    }
+
+    fetch('/api/auth/me', {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error('Unauthorized');
+        return res.json();
+      })
+      .then((user) => {
+        if (!active) return;
+        setAuthUser(user);
+        if (window.location.pathname === '/login') {
+          window.history.replaceState({}, '', '/');
+        }
+        setAuthChecked(true);
+      })
+      .catch(() => {
+        if (!active) return;
+        localStorage.removeItem('reelxtract_token');
+        localStorage.removeItem('reelxtract_user');
+        sessionStorage.removeItem('reelxtract_token');
+        sessionStorage.removeItem('reelxtract_user');
+        setAuthUser(null);
+        if (window.location.pathname !== '/login') {
+          window.location.replace('/login');
+          return;
+        }
+        setAuthChecked(true);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleLogout = () => {
+    localStorage.removeItem('reelxtract_token');
+    localStorage.removeItem('reelxtract_user');
+    sessionStorage.removeItem('reelxtract_token');
+    sessionStorage.removeItem('reelxtract_user');
+    setAuthUser(null);
+    window.location.replace('/login');
+  };
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -55,7 +114,7 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (reducedMotion || !storyContainerRef.current) {
+    if (!authChecked || !authUser || reducedMotion || !storyContainerRef.current) {
       scrollStateRef.current.progress = 0;
       return;
     }
@@ -75,13 +134,52 @@ export function App() {
     return () => {
       trigger.kill();
     };
-  }, [reducedMotion]);
+  }, [reducedMotion, authChecked, authUser]);
 
   const scrollToWorkspace = () => {
     document.getElementById('workspace')?.scrollIntoView({
       behavior: reducedMotion ? 'auto' : 'smooth',
     });
   };
+
+  if (!authChecked) {
+    return (
+      <>
+        <div className="pastel-backdrop" aria-hidden="true" />
+        <SocialWatermarkBg />
+        <div
+          style={{
+            minHeight: '100vh',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            color: 'var(--muted)',
+            fontFamily: 'var(--font-body)',
+          }}
+        >
+          Verifying session...
+        </div>
+      </>
+    );
+  }
+
+  if (!authUser || window.location.pathname === '/login') {
+    return (
+      <>
+        <div className="pastel-backdrop" aria-hidden="true" />
+        <SocialWatermarkBg />
+        <LoginPage
+          theme={theme}
+          reducedMotion={reducedMotion}
+          webglReady={webglReady}
+          onToggleTheme={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
+          onAuthSuccess={(user) => {
+            setAuthUser(user);
+          }}
+        />
+      </>
+    );
+  }
 
   return (
     <>
@@ -128,9 +226,35 @@ export function App() {
             >
               {theme === 'light' ? <Moon size={16} /> : <Sun size={16} />}
             </button>
+            {authUser && (
+              <span
+                className="hide-mobile"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  fontSize: '0.84rem',
+                  color: 'var(--text)',
+                  fontWeight: 500,
+                }}
+              >
+                <User size={14} /> {authUser.name}
+              </span>
+            )}
             <button type="button" className="nav-cta" onClick={scrollToWorkspace}>
               Analyze Reel
             </button>
+            {authUser && (
+              <button
+                type="button"
+                className="nav-cta"
+                onClick={handleLogout}
+                title="Log out"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+              >
+                <LogOut size={14} /> Logout
+              </button>
+            )}
           </nav>
         </div>
       </header>

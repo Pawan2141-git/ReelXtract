@@ -26,6 +26,9 @@ COPY backend/ ./backend/
 COPY models/ ./models/
 COPY training/ ./training/
 COPY --from=frontend-builder /app/frontend/dist ./frontend/dist
+COPY frontend/login.html ./frontend/login.html
+COPY frontend/css/ ./frontend/css/
+COPY frontend/js/ ./frontend/js/
 
 ENV PORT=8000
 EXPOSE 8000

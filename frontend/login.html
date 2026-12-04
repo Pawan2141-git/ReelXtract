@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta
+    name="description"
+    content="Log in to ReelXtract AI: Multimodal Reel Mood & Engagement Predictor."
+  />
+  <title>ReelXtract AI — Log in</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="css/auth.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- Toast Region (Top-Right) -->
+  <div class="toast-region" aria-live="polite" aria-atomic="true">
+    <div class="toast" id="toast" role="status">
+      <span class="toast-icon" id="toastIcon" aria-hidden="true"></span>
+      <span class="toast-text" id="toastText"></span>
+    </div>
+  </div>
+
+  <!-- Visually-hidden live region mirroring Panda speech bubble for screen readers -->
+  <div class="sr-only" id="pandaLiveRegion" aria-live="polite"></div>
+
+  <main class="page-shell">
+    <div class="split-layout">
+      <!-- LEFT PANEL: Vivid Orange Mascot Card -->
+      <section class="mascot-card stagger-item" aria-label="ReelXtract AI 3D Mascot">
+        <div class="mascot-stage">
+          <!-- Twinkling 4-Point Sparkle Stars -->
+          <svg class="sparkle sparkle-1" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 2 L14.4 9.6 L22 12 L14.4 14.4 L12 22 L9.6 14.4 L2 12 L9.6 9.6 Z" />
+          </svg>
+          <svg class="sparkle sparkle-2" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 2 L14.4 9.6 L22 12 L14.4 14.4 L12 22 L9.6 14.4 L2 12 L9.6 9.6 Z" />
+          </svg>
+          <svg class="sparkle sparkle-3" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 2 L14.4 9.6 L22 12 L14.4 14.4 L12 22 L9.6 14.4 L2 12 L9.6 9.6 Z" />
+          </svg>
+          <svg class="sparkle sparkle-4" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 2 L14.4 9.6 L22 12 L14.4 14.4 L12 22 L9.6 14.4 L2 12 L9.6 9.6 Z" />
+          </svg>
+
+          <!-- Faint Curved Horizon Arc -->
+          <svg class="horizon-arc" viewBox="0 0 640 120" fill="none" aria-hidden="true">
+            <path d="M-20 96 Q320 18 660 96" stroke="rgba(255,255,255,0.28)" stroke-width="2" />
+          </svg>
+
+          <!-- Panda Loading Spinner -->
+          <div class="panda-loader" id="pandaLoader" aria-hidden="true">
+            <span class="panda-spinner"></span>
+          </div>
+
+          <!-- Panda Speech Bubble -->
+          <div class="speech-bubble" id="speechBubble" aria-hidden="true">
+            <span id="speechBubbleText"></span>
+          </div>
+
+          <!-- 3D Panda Canvas -->
+          <canvas id="pandaCanvas" class="panda-canvas" aria-hidden="true"></canvas>
+
+          <!-- Hidden Dev Panel Toggle (also toggled via 'D' key) -->
+          <button
+            type="button"
+            class="dev-toggle-btn"
+            id="devToggleBtn"
+            aria-label="Toggle 3D Panda state tester"
+            title="Toggle Panda Dev Panel (Key: D)"
+          >
+            Dev
+          </button>
+
+          <div class="dev-panel is-hidden" id="devPanel" role="region" aria-label="Panda state controls">
+            <button type="button" class="dev-state-btn" data-state="idle">Idle</button>
+            <button type="button" class="dev-state-btn" data-state="greet">New login</button>
+            <button type="button" class="dev-state-btn" data-state="namaste">Namaste</button>
+            <button type="button" class="dev-state-btn" data-state="sad">Sad</button>
+            <button type="button" class="dev-state-btn" data-state="thinking">Thinking</button>
+          </div>
+        </div>
+
+        <div class="mascot-caption">
+          <div class="brand-kicker">REELXTRACT AI</div>
+          <h2 class="brand-headline">Decode emotions in every reel</h2>
+        </div>
+      </section>
+
+      <!-- RIGHT PANEL: Clean Light Form Card -->
+      <section class="form-card stagger-item" id="formCard" aria-label="Log in">
+        <button
+          type="button"
+          class="back-btn"
+          id="backBtn"
+          aria-label="Go back"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m15 18-6-6 6-6" />
+          </svg>
+        </button>
+
+        <!-- Default Login Form View -->
+        <div id="loginView">
+          <header class="form-header stagger-item">
+            <h1 class="form-title">Log in</h1>
+            <p class="form-subtext">
+              By logging in, you agree to our
+              <a href="#terms" class="terms-link" id="termsLink">Terms of Use</a>.
+            </p>
+          </header>
+
+          <form class="auth-form" id="loginForm" novalidate>
+            <!-- Email -->
+            <div class="field-group stagger-item">
+              <label class="field-label" for="email">Email</label>
+              <input
+                id="email"
+                name="email"
+                type="email"
+                class="pill-input"
+                placeholder="Your email"
+                autocomplete="email"
+                autofocus
+                required
+                aria-describedby="emailError"
+                aria-invalid="false"
+              />
+              <div class="field-error" id="emailError" aria-live="polite"></div>
+            </div>
+
+            <!-- Password -->
+            <div class="field-group stagger-item">
+              <label class="field-label" for="password">Password</label>
+              <div class="password-wrap">
+                <input
+                  id="password"
+                  name="password"
+                  type="password"
+                  class="pill-input pill-input-pw"
+                  placeholder="Your password"
+                  autocomplete="current-password"
+                  required
+                  aria-describedby="passwordError"
+                  aria-invalid="false"
+                />
+                <button
+                  type="button"
+                  class="eye-toggle"
+                  id="eyeToggleBtn"
+                  aria-label="Show password"
+                >
+                  <svg class="icon-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" />
+                    <circle cx="12" cy="12" r="3" />
+                  </svg>
+                  <svg class="icon-eye-off is-hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49" />
+                    <path d="M14.084 14.158a3 3 0 0 1-4.242-4.242" />
+                    <path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143" />
+                    <path d="m2 2 20 20" />
+                  </svg>
+                </button>
+              </div>
+              <div class="field-error" id="passwordError" aria-live="polite"></div>
+            </div>
+
+            <p class="helper-text stagger-item">
+              Sign in securely to analyze your reels with Multimodal AI.
+            </p>
+
+            <!-- Form-level Auth Error (e.g. wrong123) -->
+            <div class="form-banner-error" id="formAuthError" aria-live="polite"></div>
+
+            <!-- Remember me & Forgot password -->
+            <div class="options-row stagger-item">
+              <label class="checkbox-control">
+                <input type="checkbox" id="rememberMe" checked />
+                <span class="checkbox-box" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                </span>
+                <span>Remember me</span>
+              </label>
+
+              <button type="button" class="forgot-link" id="forgotPasswordBtn">
+                Forgot password?
+              </button>
+            </div>
+
+            <!-- Connect Primary Pill -->
+            <button type="submit" class="connect-btn stagger-item" id="connectBtn" disabled>
+              <span class="btn-spinner is-hidden" id="connectSpinner" aria-hidden="true"></span>
+              <span id="connectLabel">Connect</span>
+            </button>
+          </form>
+
+          <div class="or-divider stagger-item"><span>Or</span></div>
+
+          <div class="social-buttons stagger-item">
+            <button type="button" class="social-pill" id="googleBtn">
+              <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z" />
+                <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z" />
+                <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z" />
+                <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z" />
+              </svg>
+              <span>Sign in with Google</span>
+            </button>
+
+            <button type="button" class="social-pill" id="facebookBtn">
+              <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="11" fill="#1877F2" />
+                <path
+                  d="M13.6 19.5v-6.7h2.2l.35-2.6H13.6V8.6c0-.76.22-1.28 1.32-1.28h1.36V5.02c-.24-.03-1.05-.1-1.99-.1-1.98 0-3.33 1.2-3.33 3.42v1.86H8.75v2.6h2.21v6.7h2.64Z"
+                  fill="#FFFFFF"
+                />
+              </svg>
+              <span>Sign in with Facebook</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Already Logged In View (Namaste Welcome) -->
+        <div class="already-logged-view is-hidden" id="alreadyLoggedView">
+          <h1 class="form-title">You're already logged in</h1>
+          <p class="form-subtext" id="alreadyLoggedSubtext">
+            Signed in as <strong id="loggedInUserLabel">Creator</strong>.
+          </p>
+          <button type="button" class="connect-btn" id="continueBtn">
+            Continue to ReelXtract
+          </button>
+          <button type="button" class="logout-link" id="logoutBtn">
+            Log out
+          </button>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script type="module" src="js/auth.js"></script>
+</body>
+</html>

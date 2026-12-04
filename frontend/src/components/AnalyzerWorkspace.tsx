@@ -22,9 +22,19 @@ export const AnalyzerWorkspace: React.FC<AnalyzerWorkspaceProps> = ({ theme = 'l
   const [result, setResult] = useState<AnalysisResult | null>(null);
   const [history, setHistory] = useState<HistoryItem[]>([]);
 
+  const getAuthHeaders = (): Record<string, string> => {
+    const token =
+      localStorage.getItem('reelxtract_token') || sessionStorage.getItem('reelxtract_token');
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  };
+
   const loadHistory = async () => {
     try {
-      const res = await fetch('/api/history');
+      const res = await fetch('/api/history', { headers: getAuthHeaders() });
+      if (res.status === 401) {
+        window.location.replace('/login');
+        return;
+      }
       if (res.ok) {
         const data: HistoryItem[] = await res.json();
         setHistory(data);
@@ -83,8 +93,14 @@ export const AnalyzerWorkspace: React.FC<AnalyzerWorkspaceProps> = ({ theme = 'l
 
       const response = await fetch('/api/analyze', {
         method: 'POST',
+        headers: getAuthHeaders(),
         body: formData,
       });
+
+      if (response.status === 401) {
+        window.location.replace('/login');
+        return;
+      }
 
       if (!response.ok) {
         const errBody = await response.json().catch(() => ({}));
@@ -106,7 +122,13 @@ export const AnalyzerWorkspace: React.FC<AnalyzerWorkspaceProps> = ({ theme = 'l
 
   const loadHistoryResult = async (analysisId: string) => {
     try {
-      const res = await fetch(`/api/results/${analysisId}`);
+      const res = await fetch(`/api/results/${analysisId}`, {
+        headers: getAuthHeaders(),
+      });
+      if (res.status === 401) {
+        window.location.replace('/login');
+        return;
+      }
       if (!res.ok) return;
       const data: AnalysisResult = await res.json();
       setErrorMsg(null);

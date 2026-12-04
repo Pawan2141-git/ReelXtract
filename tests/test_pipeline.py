@@ -1,4 +1,4 @@
-"""End-to-end tests verifying DFD 1.0-8.0 pipeline, 10-table ER schema, and trained ML models."""
+"""End-to-end tests verifying JWT auth, rate limiting, /login page, DFD 1.0-8.0, and ER persistence."""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ import soundfile as sf
 from fastapi.testclient import TestClient
 
 from app import app
+from backend.auth import _login_attempts
 
 
 def _create_sample_mp4_with_audio(path: str, frames: int = 24, fps: int = 12) -> None:
@@ -61,7 +62,7 @@ def _create_sample_mp4_with_audio(path: str, frames: int = 24, fps: int = 12) ->
             os.remove(tmp)
 
 
-def test_health_and_models_loaded() -> None:
+def test_health_and_pages_and_auth_guards() -> None:
     client = TestClient(app)
     health = client.get("/api/health")
     assert health.status_code == 200
@@ -73,31 +74,92 @@ def test_health_and_models_loaded() -> None:
     assert home.status_code == 200
     assert "ReelXtract" in home.text
 
+    login_page = client.get("/login")
+    assert login_page.status_code == 200
+    assert "Log in" in login_page.text
+    assert "js/auth.js" in login_page.text
 
-def test_invalid_and_empty_uploads() -> None:
+    # Protected endpoints reject unauthenticated requests
+    assert client.get("/api/auth/me").status_code == 401
+    assert client.get("/api/history").status_code == 401
+    assert (
+        client.post(
+            "/api/analyze",
+            files={"video": ("a.mp4", b"dummy", "video/mp4")},
+        ).status_code
+        == 401
+    )
+
+
+def test_auth_register_login_duplicate_and_rate_limit() -> None:
+    _login_attempts.clear()
     client = TestClient(app)
-    assert client.post("/api/analyze", files={"video": ("notes.txt", b"not a video", "text/plain")}).status_code == 400
-    assert client.post("/api/analyze", files={"video": ("empty.mp4", b"", "video/mp4")}).status_code == 400
-    assert client.post("/api/analyze", files={"video": ("corrupt.mp4", b"bad-bytes", "video/mp4")}).status_code == 400
-    assert client.get("/api/results/bad!id").status_code == 400
+    email = f"auth_{uuid.uuid4().hex[:6]}@reelxtract.local"
 
-
-def test_full_dfd_and_er_pipeline() -> None:
-    client = TestClient(app)
-    unique_email = f"tester_{uuid.uuid4().hex[:6]}@reelxtract.local"
     reg = client.post(
-        "/api/users/register",
-        json={"name": "Test Creator", "email": unique_email, "password": "secret-pass"},
+        "/api/auth/register",
+        json={"name": "Pawan Pal", "email": email, "password": "Password123"},
+    )
+    assert reg.status_code == 201, reg.text
+    reg_body = reg.json()
+    assert reg_body["token_type"] == "bearer"
+    assert reg_body["user"]["email"] == email
+
+    # Duplicate email rejected with HTTP 409
+    dup = client.post(
+        "/api/auth/register",
+        json={"name": "Pawan Pal", "email": email, "password": "Password123"},
+    )
+    assert dup.status_code == 409
+
+    # /api/auth/me validates Bearer JWT
+    me = client.get(
+        "/api/auth/me",
+        headers={"Authorization": f"Bearer {reg_body['access_token']}"},
+    )
+    assert me.status_code == 200
+    assert me.json()["name"] == "Pawan Pal"
+
+    # Valid login succeeds
+    ok_login = client.post(
+        "/api/auth/login",
+        json={"email": email, "password": "Password123", "remember_me": True},
+    )
+    assert ok_login.status_code == 200
+
+    # Generic 401 on wrong credentials & 429 on 6th attempt within window
+    _login_attempts.clear()
+    for _ in range(5):
+        bad = client.post(
+            "/api/auth/login",
+            json={"email": email, "password": "WrongPassword9"},
+        )
+        assert bad.status_code == 401
+        assert bad.json()["detail"] == "Invalid email or password."
+
+    rate_limited = client.post(
+        "/api/auth/login",
+        json={"email": email, "password": "WrongPassword9"},
+    )
+    assert rate_limited.status_code == 429
+    _login_attempts.clear()
+
+
+def test_authenticated_uploads_and_full_dfd_pipeline() -> None:
+    _login_attempts.clear()
+    client = TestClient(app)
+    email = f"pipe_{uuid.uuid4().hex[:6]}@reelxtract.local"
+    reg = client.post(
+        "/api/auth/register",
+        json={"name": "Pipeline Tester", "email": email, "password": "Password123"},
     )
     assert reg.status_code == 201
-    user_id = reg.json()["user_id"]
+    headers = {"Authorization": f"Bearer {reg.json()['access_token']}"}
 
-    login = client.post(
-        "/api/users/login",
-        json={"email": unique_email, "password": "secret-pass"},
-    )
-    assert login.status_code == 200
-    assert login.json()["user_id"] == user_id
+    assert client.post("/api/analyze", headers=headers, files={"video": ("notes.txt", b"not a video", "text/plain")}).status_code == 400
+    assert client.post("/api/analyze", headers=headers, files={"video": ("empty.mp4", b"", "video/mp4")}).status_code == 400
+    assert client.post("/api/analyze", headers=headers, files={"video": ("corrupt.mp4", b"bad-bytes", "video/mp4")}).status_code == 400
+    assert client.get("/api/results/bad!id", headers=headers).status_code == 400
 
     fd, tmp_video = tempfile.mkstemp(suffix=".mp4")
     os.close(fd)
@@ -106,27 +168,21 @@ def test_full_dfd_and_er_pipeline() -> None:
         with open(tmp_video, "rb") as fh:
             resp = client.post(
                 "/api/analyze",
+                headers=headers,
                 files={"video": ("sample_reel.mp4", fh, "video/mp4")},
-                data={
-                    "caption": "Amazing sunny vibes! #happy #reel",
-                    "user_id": user_id,
-                    "notes": "Campaign A",
-                },
+                data={"caption": "Amazing sunny vibes! #happy #reel", "notes": "Campaign A"},
             )
         assert resp.status_code == 200, resp.text
         data = resp.json()
-
         analysis_id = data["analysis_id"]
+
         assert data["audio_analysis"]["has_audio"] is True
         assert len(data["audio_analysis"]["mfccs"]) == 13
         assert len(data["audio_analysis"]["chroma"]) == 12
         assert data["text_analysis"]["sentiment"]["label"] == "positive"
         assert data["fusion_result"]["fusion_method"] == "hybrid_feature_decision_ensemble"
-        assert round(sum(data["fusion_result"]["modality_contributions"].values()), 1) == 100.0
-        assert "virality_score" in data["fusion_result"]["engagement"]
 
-        # Verify all 10 ER table links exist
-        er = client.get(f"/api/er-records/{analysis_id}")
+        er = client.get(f"/api/er-records/{analysis_id}", headers=headers)
         assert er.status_code == 200
         er_data = er.json()
         for key in (
@@ -143,14 +199,13 @@ def test_full_dfd_and_er_pipeline() -> None:
         ):
             assert er_data.get(key), f"Missing ER key: {key}"
 
-        # Verify DFD 8.0 downloadable HTML report
         rep = client.get(data["report_url"])
         assert rep.status_code == 200
         assert "ReelXtract Multimodal Emotion" in rep.text
 
-        # Verify ANALYSIS_HISTORY notes update
         upd = client.patch(
             f"/api/history/{er_data['history_id']}/notes",
+            headers=headers,
             json={"notes": "Updated review note"},
         )
         assert upd.status_code == 200

@@ -9,13 +9,16 @@ import time
 import traceback
 import uuid
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from typing import Any
+
+from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from backend.audio_analyzer import AudioAnalyzer
+from backend.auth import get_current_user, router as auth_router, set_auth_db
 from backend.database import Database
 from backend.engagement_predictor import EngagementPredictor
 from backend.fusion import MultimodalFusion
@@ -55,6 +58,10 @@ os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 if os.path.isdir(DIST_ASSETS_DIR):
     app.mount("/assets", StaticFiles(directory=DIST_ASSETS_DIR), name="assets")
+if os.path.isdir(os.path.join(FRONTEND_DIR, "css")):
+    app.mount("/css", StaticFiles(directory=os.path.join(FRONTEND_DIR, "css")), name="css")
+if os.path.isdir(os.path.join(FRONTEND_DIR, "js")):
+    app.mount("/js", StaticFiles(directory=os.path.join(FRONTEND_DIR, "js")), name="js")
 if os.path.isdir(FRONTEND_DIR):
     app.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")
 
@@ -68,6 +75,8 @@ engagement_predictor = EngagementPredictor()
 report_generator = ReportGenerator(reports_dir=D2_REPORTS_DIR)
 
 db = Database()
+set_auth_db(db)
+app.include_router(auth_router)
 db.log("INFO", "ReelXtract API v2.0 Initialized")
 print("[ReelXtract] All modules and trained ML models loaded.")
 
@@ -96,6 +105,12 @@ async def serve_frontend() -> FileResponse:
     if os.path.exists(dist_index):
         return FileResponse(dist_index)
     return FileResponse(os.path.join(FRONTEND_DIR, "index.html"))
+
+
+@app.get("/login")
+async def serve_login() -> FileResponse:
+    """Serve the dedicated 3D Panda Login page."""
+    return FileResponse(os.path.join(FRONTEND_DIR, "login.html"))
 
 
 @app.get("/api/health")
@@ -154,8 +169,9 @@ async def analyze_reel(
     video: UploadFile = File(...),
     caption: str = Form(default=""),
     description: str = Form(default=""),
-    user_id: str = Form(default="usr_default"),
+    user_id: str = Form(default=""),
     notes: str = Form(default=""),
+    current_user: dict[str, Any] = Depends(get_current_user),
 ) -> JSONResponse:
     """Execute the full DFD 2.0 -> 8.0 pipeline and persist all 10 ER tables."""
     analysis_id = str(uuid.uuid4())[:8]
@@ -251,9 +267,10 @@ async def analyze_reel(
         # DFD 8.0: Results Generation Module -> D2 Report + ER Persistence
         print(f"[Analysis {analysis_id}] DFD 8.0: Report Generation & ER Persistence")
         report_id, report_path = report_generator.generate_html_report(final_result)
+        effective_user_id = user_id or f"usr_auth_{current_user['id']}"
         er_ids = db.save_pipeline_records(
             analysis_id=analysis_id,
-            user_id=user_id,
+            user_id=effective_user_id,
             filename=filename,
             video_file_path=os.path.join(D1_VIDEOS_DIR, bundle.video_id),
             duration=float(bundle.video_info.get("duration", 0.0)),
@@ -294,7 +311,10 @@ async def analyze_reel(
 
 
 @app.get("/api/results/{analysis_id}")
-async def get_results(analysis_id: str) -> JSONResponse:
+async def get_results(
+    analysis_id: str,
+    _: dict[str, Any] = Depends(get_current_user),
+) -> JSONResponse:
     """Retrieve saved analysis results from D2."""
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", analysis_id):
         raise HTTPException(status_code=400, detail="Invalid analysis ID.")
@@ -305,7 +325,10 @@ async def get_results(analysis_id: str) -> JSONResponse:
 
 
 @app.get("/api/er-records/{analysis_id}")
-async def get_er_records(analysis_id: str) -> JSONResponse:
+async def get_er_records(
+    analysis_id: str,
+    _: dict[str, Any] = Depends(get_current_user),
+) -> JSONResponse:
     """Inspect all linked ER primary/foreign keys for an analysis."""
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", analysis_id):
         raise HTTPException(status_code=400, detail="Invalid analysis ID.")
@@ -331,13 +354,17 @@ async def download_report(report_id: str) -> FileResponse:
 
 
 @app.get("/api/history")
-async def get_history() -> list[dict[str, object]]:
+async def get_history(_: dict[str, Any] = Depends(get_current_user)) -> list[dict[str, object]]:
     """Retrieve recent analysis history joined across ER tables."""
     return db.get_history()
 
 
 @app.patch("/api/history/{history_id}/notes")
-async def update_history_notes(history_id: str, payload: NotesUpdateRequest) -> dict[str, object]:
+async def update_history_notes(
+    history_id: str,
+    payload: NotesUpdateRequest,
+    _: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, object]:
     """Update notes on an ANALYSIS_HISTORY row."""
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", history_id):
         raise HTTPException(status_code=400, detail="Invalid history ID.")

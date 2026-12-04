@@ -50,6 +50,14 @@ class Database:
         with self._connect() as conn:
             conn.executescript(
                 """
+                CREATE TABLE IF NOT EXISTS users (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name TEXT NOT NULL,
+                    email TEXT UNIQUE NOT NULL,
+                    password_hash TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+
                 CREATE TABLE IF NOT EXISTS USER (
                     user_id TEXT PRIMARY KEY,
                     name TEXT NOT NULL,
@@ -200,6 +208,54 @@ class Database:
                     ),
                 )
                 conn.commit()
+
+    def create_auth_user(self, name: str, email: str, password_hash: str) -> dict[str, Any]:
+        """Insert a new user into the `users` table and mirror into ER `USER` table."""
+        now = _utc_now()
+        clean_name = name.strip()
+        clean_email = email.strip().lower()
+        with self._connect() as conn:
+            cur = conn.execute(
+                """
+                INSERT INTO users (name, email, password_hash, created_at)
+                VALUES (?, ?, ?, ?)
+                """,
+                (clean_name, clean_email, password_hash, now),
+            )
+            auth_id = int(cur.lastrowid)
+            er_user_id = f"usr_auth_{auth_id}"
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO USER (user_id, name, email, password, contact_no, role, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (er_user_id, clean_name, clean_email, password_hash, "", "creator", now),
+            )
+            conn.commit()
+        return {
+            "id": auth_id,
+            "name": clean_name,
+            "email": clean_email,
+            "created_at": now,
+        }
+
+    def get_auth_user_by_email(self, email: str) -> dict[str, Any] | None:
+        """Fetch an authenticated user row by email from `users`."""
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT id, name, email, password_hash, created_at FROM users WHERE email = ?",
+                (email.strip().lower(),),
+            ).fetchone()
+        return dict(row) if row else None
+
+    def get_auth_user_by_id(self, user_id: int) -> dict[str, Any] | None:
+        """Fetch an authenticated user row by integer ID from `users`."""
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT id, name, email, created_at FROM users WHERE id = ?",
+                (user_id,),
+            ).fetchone()
+        return dict(row) if row else None
 
     def register_user(
         self, name: str, email: str, password: str, contact_no: str = "", role: str = "creator"
