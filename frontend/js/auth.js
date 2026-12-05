@@ -50,14 +50,13 @@ const speechBubble = document.getElementById('speechBubble');
 const speechBubbleText = document.getElementById('speechBubbleText');
 const pandaLiveRegion = document.getElementById('pandaLiveRegion');
 
-const devToggleBtn = document.getElementById('devToggleBtn');
-const devPanel = document.getElementById('devPanel');
-
 const shownErrors = { email: false, password: false };
 let isSubmitting = false;
 let wasFormValid = false;
+let wasEmailValid = false;
 let shouldRedirectAfterGreet = false;
 let toastTimer = null;
+let inactivityTimer = null;
 let panda = null;
 
 function showToast(message, type = 'info') {
@@ -198,12 +197,33 @@ function validateForm(forceShow = false) {
   const isValid = emailOk && pwOk;
   connectBtn.disabled = !isValid || isSubmitting;
 
+  if (emailOk && !wasEmailValid && panda) {
+    panda.happyHop();
+  }
+  wasEmailValid = emailOk;
+
   if (isValid && !wasFormValid && panda) {
     panda.happyHop();
+    setBubbleText('Ready to connect! ✨');
+    setTimeout(() => {
+      if (panda && panda.state === 'idle' && speechBubbleText.textContent === 'Ready to connect! ✨') {
+        setBubbleText('');
+      }
+    }, 1800);
   }
   wasFormValid = isValid;
 
   return { isValid, firstInvalid };
+}
+
+function resetInactivityAutomation() {
+  if (inactivityTimer) clearTimeout(inactivityTimer);
+  if (isSubmitting || !alreadyLoggedView.classList.contains('is-hidden')) return;
+  inactivityTimer = setTimeout(() => {
+    if (!panda || isSubmitting || !alreadyLoggedView.classList.contains('is-hidden')) return;
+    const hasInput = Boolean(emailInput.value.trim() || passwordInput.value);
+    panda.idleNudge(hasInput);
+  }, 8500);
 }
 
 function deriveNameFromEmail(email) {
@@ -434,43 +454,15 @@ loginForm.addEventListener('submit', async (e) => {
   }
 });
 
-/* ---- Hidden Dev Panel Controls ---- */
-devToggleBtn.addEventListener('click', () => {
-  devPanel.classList.toggle('is-hidden');
+/* ---- Activity-Based Panda Automation (Replaces Dev Panel) ---- */
+['pointerdown', 'keydown', 'input', 'focusin'].forEach((evt) => {
+  document.addEventListener(evt, resetInactivityAutomation, { passive: true });
 });
 
-document.addEventListener('keydown', (e) => {
-  if (
-    e.key.toLowerCase() === 'd' &&
-    document.activeElement?.tagName !== 'INPUT' &&
-    document.activeElement?.tagName !== 'TEXTAREA'
-  ) {
-    devPanel.classList.toggle('is-hidden');
-  }
-});
-
-devPanel.addEventListener('click', (e) => {
-  const btn = e.target.closest('.dev-state-btn');
-  if (!btn || !panda) return;
-  const targetState = btn.getAttribute('data-state');
-  if (targetState === 'idle') panda.play('idle');
-  if (targetState === 'greet') {
-    shouldRedirectAfterGreet = false;
-    panda.setUserName(emailInput.value.trim() ? deriveNameFromEmail(emailInput.value.trim()) : 'Alex');
-    panda.greetNewLogin();
-  }
-  if (targetState === 'namaste') {
-    panda.setUserName(emailInput.value.trim() ? deriveNameFromEmail(emailInput.value.trim()) : 'Alex');
-    panda.namasteWelcome();
-  }
-  if (targetState === 'sad') panda.sad();
-  if (targetState === 'thinking') panda.thinking(true);
-});
-
-/* ---- Mouse Cursor Tracking for Idle Head Follow ---- */
 window.addEventListener(
   'mousemove',
   (e) => {
+    resetInactivityAutomation();
     if (!panda || document.activeElement === emailInput || document.activeElement === passwordInput) {
       return;
     }
@@ -508,6 +500,8 @@ async function bootPanda() {
       panda.namasteWelcome();
     } else {
       panda.play('idle');
+      panda.welcomeWave();
+      resetInactivityAutomation();
     }
   } catch (err) {
     pandaLoader.classList.add('is-ready');

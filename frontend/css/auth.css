@@ -99,26 +99,26 @@ a {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: var(--space-4) var(--space-2);
+  padding: var(--space-2);
 }
 
 .split-layout {
   width: 100%;
-  max-width: 1200px;
+  max-width: 840px;
   display: grid;
   grid-template-columns: 1fr;
-  gap: var(--space-3);
+  gap: var(--space-2);
   align-items: stretch;
 }
 
 @media (min-width: 1024px) {
   .page-shell {
-    padding: var(--space-5) var(--space-4);
+    padding: var(--space-3);
   }
 
   .split-layout {
-    grid-template-columns: minmax(0, 636px) minmax(0, 1fr);
-    gap: var(--space-6);
+    grid-template-columns: minmax(0, 390px) minmax(0, 1fr);
+    gap: var(--space-3);
   }
 }
 
@@ -127,7 +127,7 @@ a {
    ========================================================================== */
 .mascot-card {
   background: var(--white);
-  border-radius: var(--radius-card);
+  border-radius: 24px;
   overflow: hidden;
   box-shadow: var(--shadow-card);
   display: flex;
@@ -136,8 +136,8 @@ a {
 
 .mascot-stage {
   position: relative;
-  flex: 1 1 85%;
-  min-height: 38vh;
+  flex: 1 1 82%;
+  min-height: 195px;
   background: linear-gradient(180deg, var(--orange-light) 0%, var(--orange) 100%);
   overflow: hidden;
   display: flex;
@@ -147,7 +147,7 @@ a {
 
 @media (min-width: 1024px) {
   .mascot-stage {
-    min-height: 540px;
+    min-height: 290px;
   }
 }
 
@@ -211,17 +211,17 @@ a {
 /* Panda Speech Bubble */
 .speech-bubble {
   position: absolute;
-  top: 24px;
+  top: 14px;
   left: 50%;
   z-index: 4;
-  max-width: 84%;
-  padding: 10px 18px;
+  max-width: 86%;
+  padding: 7px 14px;
   border-radius: var(--radius-pill);
   background: var(--white);
   color: var(--text);
-  font-size: 14px;
+  font-size: 12.5px;
   font-weight: 700;
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.16);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.14);
   opacity: 0;
   transform: translate(-50%, 6px) scale(0.82);
   pointer-events: none;
@@ -232,9 +232,9 @@ a {
   content: '';
   position: absolute;
   left: 50%;
-  bottom: -6px;
-  width: 12px;
-  height: 12px;
+  bottom: -5px;
+  width: 10px;
+  height: 10px;
   background: var(--white);
   transform: translateX(-50%) rotate(45deg);
 }
@@ -245,78 +245,26 @@ a {
 }
 
 .mascot-caption {
-  padding: var(--space-3) var(--space-4) var(--space-4);
+  padding: 18px 22px 20px;
   background: var(--white);
 }
 
 .brand-kicker {
-  font-size: 14px;
+  font-size: 11.5px;
   font-weight: 700;
   letter-spacing: 0.5px;
   text-transform: uppercase;
   color: var(--orange);
-  margin-bottom: var(--space-1);
+  margin-bottom: 4px;
 }
 
 .brand-headline {
   margin: 0;
-  font-size: clamp(28px, 3.2vw, 40px);
+  font-size: clamp(20px, 2.2vw, 25px);
   font-weight: 800;
-  line-height: 1.08;
-  letter-spacing: -0.025em;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
   color: var(--text);
-}
-
-/* Hidden Dev Panel for testing Panda states */
-.dev-toggle-btn {
-  position: absolute;
-  bottom: 12px;
-  right: 12px;
-  z-index: 5;
-  padding: 5px 10px;
-  border-radius: var(--radius-pill);
-  border: 1px solid rgba(255, 255, 255, 0.4);
-  background: rgba(17, 17, 17, 0.25);
-  color: var(--white);
-  font-size: 11px;
-  font-weight: 700;
-  opacity: 0.45;
-  cursor: pointer;
-  transition: opacity var(--dur-fast) var(--ease-out);
-}
-
-.dev-toggle-btn:hover {
-  opacity: 1;
-}
-
-.dev-panel {
-  position: absolute;
-  bottom: 46px;
-  right: 12px;
-  z-index: 6;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  max-width: 280px;
-  padding: 8px;
-  border-radius: 14px;
-  background: rgba(17, 17, 17, 0.85);
-  backdrop-filter: blur(8px);
-}
-
-.dev-state-btn {
-  padding: 5px 10px;
-  border: none;
-  border-radius: var(--radius-pill);
-  background: rgba(255, 255, 255, 0.14);
-  color: var(--white);
-  font-size: 11.5px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.dev-state-btn:hover {
-  background: var(--orange);
 }
 
 /* ==========================================================================
@@ -324,8 +272,8 @@ a {
    ========================================================================== */
 .form-card {
   background: var(--panel-grey);
-  border-radius: var(--radius-card);
-  padding: var(--space-5);
+  border-radius: 24px;
+  padding: 24px 26px;
   box-shadow: var(--shadow-card);
   display: flex;
   flex-direction: column;
@@ -336,9 +284,9 @@ a {
 }
 
 .back-btn {
-  width: 56px;
-  height: 56px;
-  border-radius: var(--radius-back);
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
   border: 1px solid var(--border);
   background: var(--white);
   color: var(--text);
@@ -346,7 +294,7 @@ a {
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  margin-bottom: var(--space-3);
+  margin-bottom: 12px;
   transition: transform var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
 }
 
@@ -360,17 +308,17 @@ a {
 }
 
 .back-btn svg {
-  width: 22px;
-  height: 22px;
+  width: 18px;
+  height: 18px;
 }
 
 .form-header {
-  margin-bottom: var(--space-3);
+  margin-bottom: 14px;
 }
 
 .form-title {
-  margin: 0 0 var(--space-1);
-  font-size: 32px;
+  margin: 0 0 4px;
+  font-size: 24px;
   font-weight: 700;
   letter-spacing: -0.02em;
   color: var(--text);
@@ -378,7 +326,7 @@ a {
 
 .form-subtext {
   margin: 0;
-  font-size: 15px;
+  font-size: 13px;
   color: var(--text-muted);
 }
 
@@ -394,35 +342,35 @@ a {
 .auth-form {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: 10px;
 }
 
 .field-group {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: 5px;
 }
 
 .field-label {
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--text);
 }
 
 .pill-input {
   width: 100%;
-  height: 60px;
-  padding: 0 var(--space-3);
+  height: 44px;
+  padding: 0 18px;
   border-radius: var(--radius-pill);
   border: 1px solid var(--border);
   background: var(--white);
   color: var(--text);
-  font-size: 15px;
+  font-size: 13.5px;
   transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
 }
 
 .pill-input-pw {
-  padding-right: 56px;
+  padding-right: 46px;
 }
 
 .pill-input::placeholder {
@@ -488,7 +436,7 @@ a {
 
 .helper-text {
   margin: 0;
-  font-size: 15px;
+  font-size: 12.5px;
   color: var(--text-muted);
 }
 
@@ -576,18 +524,18 @@ a {
 /* Primary Orange Pill Button */
 .connect-btn {
   width: 100%;
-  height: 64px;
-  margin-top: var(--space-1);
+  height: 46px;
+  margin-top: 2px;
   border: none;
   border-radius: var(--radius-pill);
   background: var(--orange);
   color: var(--white);
-  font-size: 20px;
+  font-size: 15.5px;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 8px;
   cursor: pointer;
   box-shadow: var(--shadow-btn);
   transition: background-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
@@ -622,8 +570,8 @@ a {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  margin: var(--space-3) 0 var(--space-2);
-  font-size: 14px;
+  margin: 14px 0 10px;
+  font-size: 12.5px;
   font-weight: 600;
   color: var(--text-muted);
 }
@@ -639,17 +587,17 @@ a {
 .social-buttons {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
 }
 
 .social-pill {
   width: 100%;
-  height: 58px;
+  height: 42px;
   border-radius: var(--radius-pill);
   border: 1px solid var(--border);
   background: var(--white);
   color: var(--text);
-  font-size: 16px;
+  font-size: 13.5px;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
@@ -786,32 +734,32 @@ a {
    ========================================================================== */
 @media (max-width: 1023px) {
   .form-card {
-    padding: var(--space-3);
+    padding: 20px;
   }
 
   .mascot-caption {
-    padding: var(--space-2) var(--space-3) var(--space-3);
+    padding: 14px 18px 16px;
   }
 
   .brand-headline {
-    font-size: 28px;
+    font-size: 20px;
   }
 }
 
 @media (max-width: 400px) {
   .form-card {
-    padding: 20px 18px;
-    border-radius: 24px;
+    padding: 16px 15px;
+    border-radius: 20px;
   }
 
   .mascot-card {
-    border-radius: 24px;
+    border-radius: 20px;
   }
 
   .pill-input,
   .connect-btn,
   .social-pill {
-    height: 54px;
+    height: 42px;
   }
 }
 

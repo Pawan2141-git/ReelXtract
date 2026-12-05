@@ -82,11 +82,11 @@ export class Panda {
   _initScene() {
     this.scene = new THREE.Scene();
 
-    const width = Math.max(1, this.canvas.clientWidth || 500);
-    const height = Math.max(1, this.canvas.clientHeight || 420);
-    this.camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 30);
-    this.camera.position.set(0, 0.52, 4.9);
-    this.camera.lookAt(0, 0.25, 0);
+    const width = Math.max(1, this.canvas.clientWidth || 380);
+    const height = Math.max(1, this.canvas.clientHeight || 280);
+    this.camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 30);
+    this.camera.position.set(0, 0.34, 6.4);
+    this.camera.lookAt(0, 0.06, 0);
 
     this.renderer = new THREE.WebGLRenderer({
       canvas: this.canvas,
@@ -115,7 +115,7 @@ export class Panda {
 
     // Soft ground blob shadow
     const shadowTex = createBlobShadowTexture();
-    const shadowGeo = new THREE.PlaneGeometry(2.1, 1.3);
+    const shadowGeo = new THREE.PlaneGeometry(1.35, 0.85);
     const shadowMat = new THREE.MeshBasicMaterial({
       map: shadowTex,
       transparent: true,
@@ -123,11 +123,12 @@ export class Panda {
     });
     this.shadowMesh = new THREE.Mesh(shadowGeo, shadowMat);
     this.shadowMesh.rotation.x = -Math.PI / 2;
-    this.shadowMesh.position.set(0, -1.04, 0);
+    this.shadowMesh.position.set(0, -0.66, 0);
     this.scene.add(this.shadowMesh);
     this.disposables.push(shadowTex, shadowGeo, shadowMat);
 
     this.root = new THREE.Group();
+    this.root.scale.setScalar(0.62);
     this.scene.add(this.root);
   }
 
@@ -455,7 +456,35 @@ export class Panda {
 
   happyHop() {
     if (this.reducedMotion) return;
-    this.hopVel = 2.6;
+    this.hopVel = 2.2;
+  }
+
+  welcomeWave() {
+    if (this.state !== 'idle') return;
+    this._clearTimers();
+    this.root.position.x = 0;
+    this.state = 'waveGreet';
+    this.stateEnteredAt = this.clock.getElapsedTime();
+    this._setExpression('open');
+    this._playGlbClip('wave');
+    this.onBubble('Hey! Ready to decode reels? 👋');
+    this._after(1900, () => {
+      this.play('idle');
+    });
+  }
+
+  idleNudge(hasInput = false) {
+    if (this.state !== 'idle' || this.coveringEyes) return;
+    this._clearTimers();
+    this.state = 'thinking';
+    this.stateEnteredAt = this.clock.getElapsedTime();
+    this._setExpression('smile');
+    this.onBubble(hasInput ? 'Almost there! Tap Connect ✨' : 'Waiting for your reel login...');
+    this._after(2400, () => {
+      if (this.state === 'thinking') {
+        this.play('idle');
+      }
+    });
   }
 
   greetNewLogin() {
