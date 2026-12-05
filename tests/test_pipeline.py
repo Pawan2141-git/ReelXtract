@@ -213,3 +213,47 @@ def test_authenticated_uploads_and_full_dfd_pipeline() -> None:
     finally:
         if os.path.exists(tmp_video):
             os.remove(tmp_video)
+
+
+def test_blob_token_and_url_ssrf_guards(monkeypatch) -> None:
+    _login_attempts.clear()
+    client = TestClient(app)
+    email = f"blob_{uuid.uuid4().hex[:6]}@reelxtract.local"
+    reg = client.post(
+        "/api/auth/register",
+        json={"name": "Blob Tester", "email": email, "password": "Password123"},
+    )
+    assert reg.status_code == 201
+    headers = {"Authorization": f"Bearer {reg.json()['access_token']}"}
+
+    monkeypatch.setenv("BLOB_READ_WRITE_TOKEN", "vercel_blob_rw_storetest123_secretpart")
+    assert client.get("/api/health").json()["blob_upload_enabled"] is True
+
+    bad_ext = client.post(
+        "/api/blob/upload",
+        headers=headers,
+        json={"type": "blob.generate-client-token", "payload": {"pathname": "reels/doc.txt"}},
+    )
+    assert bad_ext.status_code == 400
+
+    tok = client.post(
+        "/api/blob/upload",
+        headers=headers,
+        json={"type": "blob.generate-client-token", "payload": {"pathname": "reels/test.mp4"}},
+    )
+    assert tok.status_code == 200, tok.text
+    assert tok.json()["clientToken"].startswith("vercel_blob_client_storetest123_")
+
+    ssrf = client.post(
+        "/api/analyze-url",
+        headers=headers,
+        json={"blob_url": "https://evil.example.com/reel.mp4", "filename": "reel.mp4"},
+    )
+    assert ssrf.status_code == 400
+
+    wrong_store = client.post(
+        "/api/analyze-url",
+        headers=headers,
+        json={"blob_url": "https://otherstore.public.blob.vercel-storage.com/reel.mp4", "filename": "reel.mp4"},
+    )
+    assert wrong_store.status_code == 400

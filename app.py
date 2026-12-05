@@ -2,15 +2,20 @@
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
+import json
 import os
 import re
 import shutil
 import time
 import traceback
 import uuid
-
 from typing import Any
+from urllib.parse import urlparse
 
+import httpx
 from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
@@ -101,6 +106,20 @@ class NotesUpdateRequest(BaseModel):
     notes: str
 
 
+class AnalyzeUrlRequest(BaseModel):
+    blob_url: str
+    filename: str = "reel.mp4"
+    caption: str = ""
+    description: str = ""
+    user_id: str = ""
+    notes: str = ""
+
+
+class BlobUploadEvent(BaseModel):
+    type: str
+    payload: dict[str, Any] = {}
+
+
 @app.get("/")
 async def serve_frontend() -> FileResponse:
     """DFD 1.0: Serve the built React frontend or fall back to source index.html."""
@@ -132,6 +151,7 @@ async def health_check() -> dict[str, object]:
             "engagement": "loaded",
             "report": "loaded",
         },
+        "blob_upload_enabled": bool(os.environ.get("BLOB_READ_WRITE_TOKEN")),
         "models_loaded": {
             "visual_ml": video_analyzer.ml_model is not None,
             "audio_ml": audio_analyzer.ml_model is not None,
@@ -167,43 +187,61 @@ async def login_user(payload: UserLoginRequest) -> JSONResponse:
     return JSONResponse(content=user)
 
 
-@app.post("/api/analyze")
-async def analyze_reel(
-    video: UploadFile = File(...),
-    caption: str = Form(default=""),
-    description: str = Form(default=""),
-    user_id: str = Form(default=""),
-    notes: str = Form(default=""),
-    current_user: dict[str, Any] = Depends(get_current_user),
+def _parse_blob_store_id(rw_token: str) -> str:
+    parts = rw_token.split("_")
+    return parts[3] if len(parts) >= 4 else ""
+
+
+def _generate_blob_client_token(rw_token: str, pathname: str) -> str:
+    store_id = _parse_blob_store_id(rw_token)
+    if not store_id:
+        raise HTTPException(status_code=500, detail="Invalid BLOB_READ_WRITE_TOKEN configuration.")
+    payload_obj = {
+        "pathname": pathname,
+        "addRandomSuffix": True,
+        "maximumSizeInBytes": MAX_UPLOAD_BYTES,
+        "validUntil": int((time.time() + 3600) * 1000),
+    }
+    payload_b64 = base64.b64encode(
+        json.dumps(payload_obj, separators=(",", ":")).encode("utf-8")
+    ).decode("ascii")
+    secured_key = hmac.new(
+        rw_token.encode("utf-8"), payload_b64.encode("utf-8"), hashlib.sha256
+    ).hexdigest()
+    outer = base64.b64encode(f"{secured_key}.{payload_b64}".encode("utf-8")).decode("ascii")
+    return f"vercel_blob_client_{store_id}_{outer}"
+
+
+async def _delete_vercel_blob(blob_url: str, rw_token: str) -> None:
+    if not blob_url or not rw_token:
+        return
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            await client.post(
+                "https://vercel.com/api/blob/delete",
+                headers={
+                    "Authorization": f"Bearer {rw_token}",
+                    "Content-Type": "application/json",
+                },
+                json={"urls": [blob_url]},
+            )
+    except Exception:
+        pass
+
+
+def _execute_analysis_pipeline(
+    *,
+    analysis_id: str,
+    video_path: str,
+    filename: str,
+    caption: str,
+    description: str,
+    user_id: str,
+    notes: str,
+    current_user: dict[str, Any],
+    start_time: float,
 ) -> JSONResponse:
     """Execute the full DFD 2.0 -> 8.0 pipeline and persist all 10 ER tables."""
-    analysis_id = str(uuid.uuid4())[:8]
-    start_time = time.time()
-
-    filename = video.filename or "reel.mp4"
-    file_ext = os.path.splitext(filename)[1].lower()
-    if file_ext not in VideoPreprocessor.ALLOWED_EXTENSIONS:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Unsupported file format: {file_ext}. Allowed: {', '.join(sorted(VideoPreprocessor.ALLOWED_EXTENSIONS))}",
-        )
-
-    video_path = os.path.join(UPLOAD_DIR, f"{analysis_id}{file_ext}")
-    try:
-        with open(video_path, "wb") as buffer:
-            shutil.copyfileobj(video.file, buffer)
-        file_size = os.path.getsize(video_path)
-        if file_size == 0:
-            raise HTTPException(status_code=400, detail="Uploaded video file is empty.")
-        if file_size > MAX_UPLOAD_BYTES:
-            raise HTTPException(status_code=400, detail="File exceeds 100 MB limit.")
-    except HTTPException:
-        if os.path.exists(video_path):
-            os.remove(video_path)
-        raise
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Failed to save video: {exc}") from exc
-
     try:
         # DFD 2.0: Video Preprocessing Module -> D1
         print(f"\n[Analysis {analysis_id}] DFD 2.0: Video Preprocessing")
@@ -311,6 +349,152 @@ async def analyze_reel(
                 os.remove(video_path)
         except OSError:
             pass
+
+
+@app.post("/api/blob/upload")
+async def handle_blob_upload_token(
+    event: BlobUploadEvent,
+    _: dict[str, Any] = Depends(get_current_user),
+) -> JSONResponse:
+    """Issue short-lived client upload tokens for direct browser -> Vercel Blob uploads."""
+    rw_token = os.environ.get("BLOB_READ_WRITE_TOKEN", "").strip()
+    if not rw_token:
+        raise HTTPException(
+            status_code=501,
+            detail="Vercel Blob storage is not configured on this server.",
+        )
+    if event.type != "blob.generate-client-token":
+        raise HTTPException(status_code=400, detail="Unsupported blob upload event type.")
+
+    pathname = str(event.payload.get("pathname") or "reel.mp4").strip().lstrip("/")
+    file_ext = os.path.splitext(pathname)[1].lower()
+    if file_ext not in VideoPreprocessor.ALLOWED_EXTENSIONS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported file format: {file_ext}. Allowed: {', '.join(sorted(VideoPreprocessor.ALLOWED_EXTENSIONS))}",
+        )
+
+    client_token = _generate_blob_client_token(rw_token, pathname)
+    return JSONResponse(content={"type": event.type, "clientToken": client_token})
+
+
+@app.post("/api/analyze-url")
+async def analyze_reel_from_blob(
+    payload: AnalyzeUrlRequest,
+    current_user: dict[str, Any] = Depends(get_current_user),
+) -> JSONResponse:
+    """Download a direct-uploaded Vercel Blob video and run DFD 2.0 -> 8.0 pipeline."""
+    rw_token = os.environ.get("BLOB_READ_WRITE_TOKEN", "").strip()
+    parsed = urlparse(payload.blob_url)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme != "https" or not host.endswith(".blob.vercel-storage.com"):
+        raise HTTPException(status_code=400, detail="Invalid Vercel Blob URL.")
+    store_id = _parse_blob_store_id(rw_token).lower() if rw_token else ""
+    if store_id and not host.startswith(f"{store_id}."):
+        raise HTTPException(status_code=400, detail="Blob URL does not belong to this project store.")
+
+    filename = os.path.basename(payload.filename or parsed.path or "reel.mp4") or "reel.mp4"
+    file_ext = os.path.splitext(filename)[1].lower() or os.path.splitext(parsed.path)[1].lower()
+    if file_ext not in VideoPreprocessor.ALLOWED_EXTENSIONS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported file format: {file_ext}. Allowed: {', '.join(sorted(VideoPreprocessor.ALLOWED_EXTENSIONS))}",
+        )
+
+    analysis_id = str(uuid.uuid4())[:8]
+    start_time = time.time()
+    video_path = os.path.join(UPLOAD_DIR, f"{analysis_id}{file_ext}")
+
+    try:
+        total_bytes = 0
+        async with httpx.AsyncClient(timeout=120.0, follow_redirects=True) as client:
+            async with client.stream("GET", payload.blob_url) as resp:
+                if resp.status_code != 200:
+                    raise HTTPException(
+                        status_code=400,
+                        detail=f"Could not fetch uploaded video from storage ({resp.status_code}).",
+                    )
+                with open(video_path, "wb") as buffer:
+                    async for chunk in resp.aiter_bytes(chunk_size=1024 * 256):
+                        total_bytes += len(chunk)
+                        if total_bytes > MAX_UPLOAD_BYTES:
+                            raise HTTPException(status_code=400, detail="File exceeds 100 MB limit.")
+                        buffer.write(chunk)
+
+        if total_bytes == 0:
+            raise HTTPException(status_code=400, detail="Uploaded video file is empty.")
+
+        return _execute_analysis_pipeline(
+            analysis_id=analysis_id,
+            video_path=video_path,
+            filename=filename,
+            caption=payload.caption,
+            description=payload.description,
+            user_id=payload.user_id,
+            notes=payload.notes,
+            current_user=current_user,
+            start_time=start_time,
+        )
+    except HTTPException:
+        if os.path.exists(video_path):
+            os.remove(video_path)
+        raise
+    except Exception as exc:
+        if os.path.exists(video_path):
+            os.remove(video_path)
+        raise HTTPException(status_code=500, detail=f"Failed to download video: {exc}") from exc
+    finally:
+        await _delete_vercel_blob(payload.blob_url, rw_token)
+
+
+@app.post("/api/analyze")
+async def analyze_reel(
+    video: UploadFile = File(...),
+    caption: str = Form(default=""),
+    description: str = Form(default=""),
+    user_id: str = Form(default=""),
+    notes: str = Form(default=""),
+    current_user: dict[str, Any] = Depends(get_current_user),
+) -> JSONResponse:
+    """Execute the full DFD 2.0 -> 8.0 pipeline and persist all 10 ER tables."""
+    analysis_id = str(uuid.uuid4())[:8]
+    start_time = time.time()
+
+    filename = video.filename or "reel.mp4"
+    file_ext = os.path.splitext(filename)[1].lower()
+    if file_ext not in VideoPreprocessor.ALLOWED_EXTENSIONS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported file format: {file_ext}. Allowed: {', '.join(sorted(VideoPreprocessor.ALLOWED_EXTENSIONS))}",
+        )
+
+    video_path = os.path.join(UPLOAD_DIR, f"{analysis_id}{file_ext}")
+    try:
+        with open(video_path, "wb") as buffer:
+            shutil.copyfileobj(video.file, buffer)
+        file_size = os.path.getsize(video_path)
+        if file_size == 0:
+            raise HTTPException(status_code=400, detail="Uploaded video file is empty.")
+        if file_size > MAX_UPLOAD_BYTES:
+            raise HTTPException(status_code=400, detail="File exceeds 100 MB limit.")
+    except HTTPException:
+        if os.path.exists(video_path):
+            os.remove(video_path)
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to save video: {exc}") from exc
+
+    return _execute_analysis_pipeline(
+        analysis_id=analysis_id,
+        video_path=video_path,
+        filename=filename,
+        caption=caption,
+        description=description,
+        user_id=user_id,
+        notes=notes,
+        current_user=current_user,
+        start_time=start_time,
+    )
 
 
 @app.get("/api/results/{analysis_id}")

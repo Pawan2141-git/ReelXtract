@@ -1,9 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { upload } from '@vercel/blob/client';
 import { Film, History, UploadCloud, X } from 'lucide-react';
 import type { AnalysisResult, HistoryItem } from '../types/analysis';
 import { ResultsDashboard } from './ResultsDashboard';
 
 const ACCEPTED_EXT = ['.mp4', '.avi', '.mov', '.mkv', '.webm', '.m4v', '.flv'];
+const DIRECT_UPLOAD_LIMIT_BYTES = 3.5 * 1024 * 1024;
 
 interface AnalyzerWorkspaceProps {
   theme?: 'light' | 'dark';
@@ -86,16 +88,50 @@ export const AnalyzerWorkspace: React.FC<AnalyzerWorkspaceProps> = ({ theme = 'l
     }, 650);
 
     try {
-      const formData = new FormData();
-      formData.append('video', selectedFile);
-      formData.append('caption', caption);
-      formData.append('notes', notes);
+      let useBlobUpload = selectedFile.size > DIRECT_UPLOAD_LIMIT_BYTES;
+      if (useBlobUpload) {
+        const healthRes = await fetch('/api/health').catch(() => null);
+        const healthJson = healthRes && healthRes.ok ? await healthRes.json().catch(() => null) : null;
+        if (!healthJson?.blob_upload_enabled) {
+          useBlobUpload = false;
+        }
+      }
 
-      const response = await fetch('/api/analyze', {
-        method: 'POST',
-        headers: getAuthHeaders(),
-        body: formData,
-      });
+      let response: Response;
+      if (useBlobUpload) {
+        const safeName = selectedFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+        const blob = await upload(`reels/${Date.now()}-${safeName}`, selectedFile, {
+          access: 'public',
+          handleUploadUrl: '/api/blob/upload',
+          headers: getAuthHeaders(),
+          multipart: selectedFile.size > 5 * 1024 * 1024,
+        });
+
+        response = await fetch('/api/analyze-url', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...getAuthHeaders(),
+          },
+          body: JSON.stringify({
+            blob_url: blob.url,
+            filename: selectedFile.name,
+            caption,
+            notes,
+          }),
+        });
+      } else {
+        const formData = new FormData();
+        formData.append('video', selectedFile);
+        formData.append('caption', caption);
+        formData.append('notes', notes);
+
+        response = await fetch('/api/analyze', {
+          method: 'POST',
+          headers: getAuthHeaders(),
+          body: formData,
+        });
+      }
 
       if (response.status === 401) {
         window.location.replace('/login');

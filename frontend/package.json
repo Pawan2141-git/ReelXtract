@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@react-three/fiber": "^8.17.10",
+    "@vercel/blob": "^2.9.0",
     "chart.js": "^4.4.7",
     "gsap": "^3.12.7",
     "lucide-react": "^0.469.0",
