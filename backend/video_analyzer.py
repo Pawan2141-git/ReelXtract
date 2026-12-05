@@ -33,16 +33,27 @@ class VideoAnalyzer:
         base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         self.models_dir = models_dir or os.path.join(base_dir, "models")
 
-        self.face_cascade = cv2.CascadeClassifier(
-            cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
-        )
-        self.smile_cascade = cv2.CascadeClassifier(
-            cv2.data.haarcascades + "haarcascade_smile.xml"
-        )
-        self.eye_cascade = cv2.CascadeClassifier(
-            cv2.data.haarcascades + "haarcascade_eye.xml"
-        )
+        self.face_cascade = self._load_cascade("haarcascade_frontalface_default.xml")
+        self.smile_cascade = self._load_cascade("haarcascade_smile.xml")
+        self.eye_cascade = self._load_cascade("haarcascade_eye.xml")
         self.ml_model = self._load_model()
+
+    @staticmethod
+    def _load_cascade(filename: str) -> Any | None:
+        cascade_cls = getattr(cv2, "CascadeClassifier", None) or getattr(
+            getattr(cv2, "objdetect", None), "CascadeClassifier", None
+        )
+        haar_dir = getattr(getattr(cv2, "data", None), "haarcascades", "")
+        if cascade_cls is None or not haar_dir:
+            return None
+        path = haar_dir + filename
+        if not os.path.exists(path):
+            return None
+        try:
+            cascade = cascade_cls(path)
+            return None if cascade.empty() else cascade
+        except Exception:
+            return None
 
     def _load_model(self) -> Any | None:
         model_path = os.path.join(self.models_dir, "visual_emotion_model.pkl")
@@ -72,11 +83,19 @@ class VideoAnalyzer:
         if h < 20 or w < 20:
             return {"neutral": 1.0}, {"smile": 0.0, "eyes": 0.0, "brow_edge": 0.0, "mouth_contrast": 0.0, "face_bright": 0.5}
 
-        smiles = self.smile_cascade.detectMultiScale(
-            gray_face[h // 2 :, :], scaleFactor=1.4, minNeighbors=14, minSize=(w // 4, h // 8)
+        smiles = (
+            self.smile_cascade.detectMultiScale(
+                gray_face[h // 2 :, :], scaleFactor=1.4, minNeighbors=14, minSize=(w // 4, h // 8)
+            )
+            if self.smile_cascade is not None
+            else ()
         )
-        eyes = self.eye_cascade.detectMultiScale(
-            gray_face[: int(h * 0.65), :], scaleFactor=1.12, minNeighbors=6, minSize=(w // 8, h // 10)
+        eyes = (
+            self.eye_cascade.detectMultiScale(
+                gray_face[: int(h * 0.65), :], scaleFactor=1.12, minNeighbors=6, minSize=(w // 8, h // 10)
+            )
+            if self.eye_cascade is not None
+            else ()
         )
 
         brow_band = gray_face[int(h * 0.18) : int(h * 0.42), int(w * 0.25) : int(w * 0.75)]
@@ -195,8 +214,12 @@ class VideoAnalyzer:
             motion_timeline.append({"time_sec": time_sec, "intensity": motion_val})
 
             eq_gray = cv2.equalizeHist(gray)
-            faces = self.face_cascade.detectMultiScale(
-                eq_gray, scaleFactor=1.12, minNeighbors=5, minSize=(28, 28)
+            faces = (
+                self.face_cascade.detectMultiScale(
+                    eq_gray, scaleFactor=1.12, minNeighbors=5, minSize=(28, 28)
+                )
+                if self.face_cascade is not None
+                else ()
             )
             for (x, y, w, h) in faces:
                 faces_detected += 1
