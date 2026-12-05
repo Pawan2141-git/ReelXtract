@@ -36,7 +36,13 @@ class Database:
 
     def __init__(self, db_path: str | None = None) -> None:
         base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        self.db_path = db_path or os.path.join(base_dir, "reelxtract.db")
+        data_root = os.environ.get("REELXTRACT_DATA_DIR") or (
+            "/tmp/reelxtract" if os.environ.get("VERCEL") else base_dir
+        )
+        self.db_path = db_path or os.path.join(data_root, "reelxtract.db")
+        db_dir = os.path.dirname(os.path.abspath(self.db_path))
+        if db_dir:
+            os.makedirs(db_dir, exist_ok=True)
         self._init_tables()
         self._ensure_default_user()
 

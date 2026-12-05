@@ -44,10 +44,13 @@ app.add_middleware(
 )
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-STORAGE_DIR = os.path.join(BASE_DIR, "storage")
+DATA_DIR = os.environ.get("REELXTRACT_DATA_DIR") or (
+    "/tmp/reelxtract" if os.environ.get("VERCEL") else BASE_DIR
+)
+STORAGE_DIR = os.path.join(DATA_DIR, "storage")
 D1_VIDEOS_DIR = os.path.join(STORAGE_DIR, "d1_videos")
 D2_REPORTS_DIR = os.path.join(STORAGE_DIR, "d2_reports")
-UPLOAD_DIR = os.path.join(BASE_DIR, "uploads")
+UPLOAD_DIR = os.path.join(DATA_DIR, "uploads")
 FRONTEND_DIR = os.path.join(BASE_DIR, "frontend")
 DIST_DIR = os.path.join(FRONTEND_DIR, "dist")
 DIST_ASSETS_DIR = os.path.join(DIST_DIR, "assets")
